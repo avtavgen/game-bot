@@ -4,6 +4,7 @@ import numpy as np
 from collections import deque
 
 from snake_ai import GameAI, Direction, Point
+from model import QTrainer, LinearQNet
 
 
 MAX_MEMORY = 100_000
@@ -15,10 +16,11 @@ class Agent:
     def __init__(self):
         self.n_games = 0
         self.epsilon = 0
-        self.gamma = 0
+        self.gamma = 0.9 # should be smaller than 1
         self.memory = deque(maxlen=MAX_MEMORY)
-        self.trainer = None
-        self.model = None
+        self.model = LinearQNet(11, 256, 3)
+        self.trainer = QTrainer(self.model, lr=LR, gamma=self.gamma)
+
 
     def get_state(self, game):
         head = game.snake[0]
