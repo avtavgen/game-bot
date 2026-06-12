@@ -1,8 +1,11 @@
+import os
+
 import torch
 import random
 import numpy as np
 from collections import deque
 
+from plotter import plot
 from snake_ai import GameAI, Direction, Point
 from model import QTrainer, LinearQNet
 
@@ -18,7 +21,8 @@ class Agent:
         self.epsilon = 0
         self.gamma = 0.9 # should be smaller than 1
         self.memory = deque(maxlen=MAX_MEMORY)
-        self.model = LinearQNet(11, 256, 3)
+        self.visited = deque(maxlen=20)
+        self.model = LinearQNet(13, 256, 3)
         self.trainer = QTrainer(self.model, lr=LR, gamma=self.gamma)
 
 
@@ -33,6 +37,9 @@ class Agent:
         dir_r = game.direction == Direction.RIGHT
         dir_u = game.direction == Direction.UP
         dir_d = game.direction == Direction.DOWN
+
+        pos = (game.head.x, game.head.y)
+        visited_count = list(self.visited).count(pos)
 
         state = [
             # Danger straight
@@ -60,6 +67,8 @@ class Agent:
             game.food.x > game.head.x,  # food right
             game.food.y < game.head.y,  # food up
             game.food.y > game.head.y,  # food down
+            visited_count > 1,  # been here recently
+            visited_count > 3,  # stuck in tight loop
         ]
 
         return np.array(state, dtype=int)
@@ -91,51 +100,70 @@ class Agent:
             prediction = self.model(state0)
             move = torch.argmax(prediction).item()
             final_move[move] = 1
-
         return final_move
 
 
 def train():
     plot_scores = []
     plot_mean_scores = []
-    total_score = 0
     record = 0
     agent = Agent()
     game = GameAI()
 
+    if os.path.exists(agent.model.checkpoint_path):
+        checkpoint = torch.load(agent.model.checkpoint_path, weights_only=False)
+        agent.model.load_state_dict(checkpoint["model"])
+        agent.trainer.optimizer.load_state_dict(checkpoint["optimizer"])
+        agent.n_games = checkpoint["n_games"]
+        record = checkpoint["record"]
+        agent.epsilon = checkpoint["epsilon"]
+        agent.memory = deque(checkpoint["memory"], maxlen=MAX_MEMORY)
+        print(
+            f"Resumed — game {agent.n_games}, record {record}, memory {len(agent.memory)} steps"
+        )
+
+    agent.model.train()
+
     while True:
         state_old = agent.get_state(game)
-
         final_move = agent.get_action(state_old)
-
         reward, done, score = game.play_step(final_move)
 
-        state_new = agent.get_state(game)
+        pos = (game.head.x, game.head.y)
+        if pos in agent.visited:
+            reward -= 3
+        agent.visited.append(pos)
 
-        agent.train_short_memory(
-            state=state_old,
-            action=final_move,
-            reward=reward,
-            next_state=state_new,
-            done=done
-        )
-        agent.remember(
-            state=state_old,
-            action=final_move,
-            reward=reward,
-            next_state=state_new,
-            done=done,
-        )
+        state_new = agent.get_state(game)
+        agent.train_short_memory(state_old, final_move, reward, state_new, done)
+        agent.remember(state_old, final_move, reward, state_new, done)
 
         if done:
             game.reset()
+            agent.visited.clear()
             agent.n_games += 1
             agent.train_long_memory()
 
             if score > record:
                 record = score
+                torch.save(
+                    {
+                        "model": agent.model.state_dict(),
+                        "optimizer": agent.trainer.optimizer.state_dict(),
+                        "n_games": agent.n_games,
+                        "record": record,
+                        "epsilon": agent.epsilon,
+                        "memory": list(agent.memory),
+                    },
+                    agent.model.checkpoint_path,
+                )
 
             print(f"Game: {agent.n_games}, Score {score}, Record {record}")
+
+            plot_scores.append(score)
+            mean_score = sum(plot_scores) / len(plot_scores)
+            plot_mean_scores.append(mean_score)
+            plot(plot_scores, plot_mean_scores)
 
 
 if __name__ == "__main__":

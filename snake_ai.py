@@ -62,17 +62,16 @@ class GameAI:
 
     def play_step(self, action):
         self.frame_iteration += 1
-        # 1. collect user input
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 pygame.quit()
                 quit()
 
-        # 2. move
-        self._move(action)  # update the head
+        dist_before = abs(self.head.x - self.food.x) + abs(self.head.y - self.food.y)
+
+        self._move(action)
         self.snake.insert(0, self.head)
 
-        # 3. check if game over
         reward = 0
         game_over = False
         if self.is_collision() or self.frame_iteration > 100 * len(self.snake):
@@ -80,18 +79,17 @@ class GameAI:
             reward = -10
             return reward, game_over, self.score
 
-        # 4. place new food or just move
         if self.head == self.food:
             self.score += 1
             reward = 10
             self._place_food()
         else:
             self.snake.pop()
+            dist_after = abs(self.head.x - self.food.x) + abs(self.head.y - self.food.y)
+            reward = 0.5 if dist_after < dist_before else -0.5  # gentle nudge
 
-        # 5. update ui and clock
         self._update_ui()
         self.clock.tick(SPEED)
-        # 6. return game over and score
         return reward, game_over, self.score
 
     def is_collision(self, pt=None):
