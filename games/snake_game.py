@@ -4,7 +4,6 @@ from enum import Enum
 from collections import namedtuple
 
 pygame.init()
-font = pygame.font.Font
 
 
 class Direction(Enum):
@@ -127,8 +126,8 @@ class SnakeGame:
             pygame.Rect(self.food.x, self.food.y, BLOCK_SIZE, BLOCK_SIZE),
         )
 
-        text = font.render("Score: " + str(self.score), True, WHITE)
-        self.display.blit(text, [0, 0])
+        # text = font.render("Score: " + str(self.score), True, WHITE)
+        # self.display.blit(text, [0, 0])
         pygame.display.flip()
 
     def _move(self, direction):
